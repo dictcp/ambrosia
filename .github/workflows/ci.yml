@@ -20,7 +20,7 @@ jobs:
     env:
       CARGO_FLAGS: --locked
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the toolchain rust-toolchain.toml names
         run: |
@@ -36,14 +36,14 @@ jobs:
       # it is made anywhere; the reproducible job compares it too.
       - run: scripts/internal/release-zip.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ambrosia-${{ matrix.os }}
           path: dist/
           if-no-files-found: error
 
       - if: matrix.os == 'ubuntu-24.04'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bochs-display
           path: |
@@ -55,7 +55,7 @@ jobs:
     needs: ci
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ambrosia-*
           path: releases
@@ -74,9 +74,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ambrosia-ubuntu-24.04
           path: dist
