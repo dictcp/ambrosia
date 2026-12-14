@@ -257,10 +257,14 @@ fn rewrite_sub_header(new: &mut [u8], p: &Placement) -> Result<(), KextError> {
         match cmd {
             LC_SEGMENT_64 => {
                 // Match the segment to its placement by its original file
-                // offset; a segment we did not place (empty, or __LINKEDIT)
-                // collapses to the kext's base so it stays inside the extent.
+                // offset. Only a segment with contents was placed, and no two
+                // of those share bytes of the file, so the match is that
+                // segment; one we did not place (empty, or __LINKEDIT)
+                // collapses to the kext's base so it stays inside the extent,
+                // even when its file offset is a placed segment's.
                 let fileoff = u64_at(c, 40).ok_or(SHORT)?;
-                let placed = p.segs.iter().find(|s| s.fileoff == fileoff);
+                let filesize = u64_at(c, 48).ok_or(SHORT)?;
+                let placed = p.segs.iter().find(|s| filesize > 0 && s.fileoff == fileoff);
                 let (pos, va) = placed.map_or((base, p.load_addr), |s| (s.pos, s.va));
                 put_u64(c, 24, va).ok_or(SHORT)?; // vmaddr (unslid; the kernel slides it)
                 put_u64(c, 40, pos).ok_or(SHORT)?; // fileoff
@@ -348,6 +352,40 @@ mod tests {
         // immhi 3.
         assert_eq!(word(0x1800), 0x9000_0000 | 3 << 29 | 3 << 5);
         assert_eq!(word(0x1900), adrp);
+    }
+
+    /// A segment Ambrosia didn't place collapses to the kext's base in its
+    /// rewritten header, even when its file offset is a placed segment's.
+    #[test]
+    fn an_unplaced_segment_collapses_to_the_base() {
+        let get = |d: &[u8], at: usize| u64::from_le_bytes(d[at..at + 8].try_into().unwrap());
+        let mut new = kext::tests::kext()[..0x4000].to_vec();
+        // __LINKEDIT's command, at 104, made an empty segment at file offset
+        // 0x2000, where the second placed segment starts.
+        new[104 + 32..104 + 40].copy_from_slice(&0u64.to_le_bytes());
+        new[104 + 40..104 + 48].copy_from_slice(&0x2000u64.to_le_bytes());
+        new[104 + 48..104 + 56].copy_from_slice(&0u64.to_le_bytes());
+        let seg = |fileoff, va| Seg {
+            fileoff,
+            filesize: 0x2000,
+            vmsize: 0x2000,
+            pos: fileoff,
+            va,
+        };
+        let p = Placement {
+            segs: vec![seg(0, 0x10000), seg(0x2000, 0x20000)],
+            load_addr: 0x10000,
+            code_size: 0x12000,
+            kmod_addr: 0x22000,
+        };
+        rewrite_sub_header(&mut new, &p).unwrap();
+        // vmaddr, vmsize, fileoff and filesize: at the base, and empty.
+        assert_eq!(
+            [24, 32, 40, 48].map(|o| get(&new, 104 + o)),
+            [0x10000, 0, 0, 0]
+        );
+        // __TEXT, at 32, placed where its placement says.
+        assert_eq!(get(&new, 32 + 24), 0x10000);
     }
 
     #[test]
