@@ -13,6 +13,9 @@ name = "ambrosia"
 path = "src/main.rs"
 test = false
 bench = false
+# The image is named ambrosia, as the core library is, and cargo doc would
+# write its pages over the library's.
+doc = false
 
 [dependencies]
 ambrosia = { path = "../ambrosia" }
