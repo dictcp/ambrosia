@@ -63,7 +63,7 @@ impl Entry {
 /// The archive of `entries`, in their order, and its trailer.
 ///
 /// Each file must be smaller than 4 GiB, the most a header's size field
-/// holds. The bundle's size limit, which [`crate::check`] applies, is far
+/// holds. The bundle's size limit, which [`crate::check()`] applies, is far
 /// smaller.
 pub fn write(entries: &[Entry]) -> Vec<u8> {
     let mut out = Vec::new();

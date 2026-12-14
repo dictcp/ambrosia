@@ -2,9 +2,9 @@
 //! machinery [`crate::auxkc`] uses to lay a kext's image where the collection
 //! maps it and rewrite its sub-header.
 //!
-//! A [`Placement`] records where each of a kext's mapped segments lands: its
-//! file position and virtual address in the collection. [`place_off`] maps a
-//! kext-relative offset through it, and [`place_one`] does the placement:
+//! A `Placement` records where each of a kext's mapped segments lands: its
+//! file position and virtual address in the collection. `place_off` maps a
+//! kext-relative offset through it, and `place_one` does the placement:
 //! copies the segments, re-encodes the cross-segment `adrp`+`add`/`ldr` pairs
 //! the compiler computed for the kext's own layout, writes `kmod_info`, and
 //! rewrites the sub-header to the placed addresses (docs/boot-process.md,

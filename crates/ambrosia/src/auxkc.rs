@@ -307,8 +307,8 @@ fn layout<'a>(kexts: &[KextInput<'a>]) -> Result<Layout<'a>, Error> {
     })
 }
 
-/// The byte length [`build`] produces for these kexts, from their
-/// [`layout`]. It refuses a kext `build` would refuse for its own layout, as
+/// The byte length [`build`] produces for these kexts, from the layout it
+/// takes too. It refuses a kext `build` would refuse for its own layout, as
 /// `build` does; what it can't find is what depends on the kernel collection,
 /// such as an import nothing defines.
 pub fn size(kexts: &[KextInput<'_>]) -> Result<u64, Error> {
