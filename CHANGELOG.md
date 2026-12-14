@@ -84,6 +84,14 @@ release's image is published with the release.
   from the shared bytes, and where two started at one file offset the
   handover gave the kext a size other than its segments' span
   ([docs/configuration.md](docs/configuration.md#kernel--add)).
+- A kext with a segment that takes memory but has no bytes in the file
+  stops the boot with
+  `kext <id>: segment <name> takes <size> bytes of memory but has no contents in the executable; Ambrosia places only segments with contents`,
+  and `ambrosia-bundle` refuses it. The Auxiliary KC gave such a segment no
+  memory: a chained fixup into it stopped the boot, but an `adrp` into it
+  was left pointing outside the kext, and where its file offset was a
+  placed segment's, the kext's header gave it that segment's address
+  ([docs/configuration.md](docs/configuration.md#kernel--add)).
 - A kernel collection one of whose members has a `sizeofcmds` that runs
   past the end of the collection, load commands that run past its
   `sizeofcmds`, or an `LC_SYMTAB` too short for its fields stops a boot

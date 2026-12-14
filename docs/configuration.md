@@ -157,7 +157,9 @@ but `__LINKEDIT`, must be `__TEXT_EXEC`, `__DATA_CONST`, `__OBJC_CONST` or
 `__DATA`. Each of those segments must sit at a file offset equal to its
 address, on a 4 KiB boundary, no two segments with contents may overlap in
 the file, and each chained fixup's slot must be 4-byte aligned, as the
-static linker lays a kext out.
+static linker lays a kext out. A segment that takes memory must have bytes
+in the file: Ambrosia gives a segment memory for its bytes and its
+zero-fill tail, so one that is all zero-fill would get none.
 A kext built against the macOS SDK's Kernel.framework, with no KDK, can
 meet all of this. [Adding a kext](how-to/add-a-kext.md) walks through
 building one, and
@@ -190,6 +192,7 @@ can't place stops the boot with `boot failed: kext <id>: <why>`, where
   - `segment <name> is at file offset <offset> but address <address>; Ambrosia places only segments whose file offset is their address`
   - `segment <name> starts at <address>, which is not on a 4 KiB boundary`
   - `segments <name> and <name> overlap in the executable`
+  - `segment <name> takes <size> bytes of memory but has no contents in the executable; Ambrosia places only segments with contents`
   - `the executable's data-in-code range at <offset>, <n> bytes long, runs past its end`
   - `the executable has no chained fixups`
   - `the executable has no _kmod_info symbol`

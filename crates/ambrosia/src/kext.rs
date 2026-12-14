@@ -66,6 +66,17 @@ pub enum Error {
     /// A segment whose bytes run past the file, whose file size exceeds its
     /// memory size, or whose end is past the end of the address space.
     BadSegment,
+    /// A segment that takes memory but has no bytes in the file: its name
+    /// and its memory size. The Auxiliary KC reserves memory for a kext's
+    /// segments with contents, each with its zero-fill tail, so a segment
+    /// that is all zero-fill would get none, and the kext's references to it
+    /// would land outside it.
+    NoContents {
+        /// The segment's name.
+        segment: String,
+        /// Its memory size.
+        vmsize: u64,
+    },
     /// A segment with contents, other than `__LINKEDIT`, whose file offset
     /// is not its address. Placing the kext finds the segment a fixup's
     /// offset falls in by file offset, while the fixups and the `adrp`s
@@ -145,6 +156,11 @@ impl fmt::Display for Error {
             Error::BadSegment => f.write_str(
                 "a segment's contents run past the end of the executable or are larger than \
                  the segment, or the segment ends past the top of the address space",
+            ),
+            Error::NoContents { segment, vmsize } => write!(
+                f,
+                "segment {segment} takes {vmsize:#x} bytes of memory but has no contents in the \
+                 executable; Ambrosia places only segments with contents"
             ),
             Error::FileOffset {
                 segment,
@@ -390,6 +406,14 @@ impl<'a> Kext<'a> {
                     if !in_file || s.filesize > s.vmsize || s.vmaddr.checked_add(s.vmsize).is_none()
                     {
                         return Err(Error::BadSegment);
+                    }
+                    // The collection gives a segment memory for its bytes
+                    // and its zero-fill tail, so one without bytes gets none.
+                    if s.filesize == 0 && s.vmsize > 0 {
+                        return Err(Error::NoContents {
+                            segment: s.name,
+                            vmsize: s.vmsize,
+                        });
                     }
                     // The segments placed, those with contents but
                     // __LINKEDIT, are found by file offset and moved by
@@ -832,6 +856,33 @@ pub(crate) mod tests {
         }
     }
 
+    /// A segment that takes memory but has no bytes in the file is refused
+    /// by name, and an empty one is not.
+    #[test]
+    fn a_segment_of_zero_fill_alone_is_refused() {
+        // __LINKEDIT, whose command is at 104, renamed and given no file
+        // bytes; its vmsize, at +32, is 0x4000.
+        let mut d = kext();
+        d[104 + 8..104 + 24].copy_from_slice(b"__BSS\0\0\0\0\0\0\0\0\0\0\0");
+        d[104 + 48..104 + 56].copy_from_slice(&0u64.to_le_bytes());
+        let e = Kext::parse(&d).map(|_| ()).unwrap_err();
+        assert_eq!(
+            e,
+            Error::NoContents {
+                segment: "__BSS".into(),
+                vmsize: 0x4000,
+            }
+        );
+        assert_eq!(
+            e.to_string(),
+            "segment __BSS takes 0x4000 bytes of memory but has no contents in the executable; \
+             Ambrosia places only segments with contents"
+        );
+        // With no memory either, it is read.
+        d[104 + 32..104 + 40].copy_from_slice(&0u64.to_le_bytes());
+        assert!(Kext::parse(&d).is_ok());
+    }
+
     /// Two segments with contents whose bytes overlap in the file are refused
     /// by name, and ones that only touch are not.
     #[test]
@@ -852,8 +903,9 @@ pub(crate) mod tests {
             e.to_string(),
             "segments __TEXT and __LINKEDIT overlap in the executable"
         );
-        // A segment without contents at that offset is no overlap.
+        // An empty segment at that offset is no overlap.
         let mut d = kext();
+        d[136..144].copy_from_slice(&0u64.to_le_bytes());
         d[144..152].copy_from_slice(&0x3ff8u64.to_le_bytes());
         d[152..160].copy_from_slice(&0u64.to_le_bytes());
         assert!(!matches!(

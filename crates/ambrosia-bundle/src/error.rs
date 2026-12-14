@@ -322,6 +322,11 @@ impl fmt::Display for Error {
                          the segment"
                             .into()
                     }
+                    kext::Error::NoContents { segment, vmsize } => format!(
+                        "segment {segment} takes {vmsize:#x} bytes of memory but has no bytes in \
+                         the file; the firmware gives a kext's segments memory for their bytes \
+                         and their zero-fill tails only"
+                    ),
                     kext::Error::FileOffset {
                         segment,
                         fileoff,
