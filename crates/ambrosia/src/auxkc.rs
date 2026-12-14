@@ -152,15 +152,38 @@ fn parse<'a>(ki: &KextInput<'a>) -> Result<kext::Kext<'a>, Error> {
     Ok(k)
 }
 
-/// The `__PRELINK_INFO` reserve: the base plist plus one dict per kext, each
-/// carrying its `Info.plist`'s inner keys and a few address integers. Sized by
-/// content (address-independent), rounded up to whole pages, at least two.
+/// The prelink info's base plist, ended by a NUL, with the identities of the
+/// Boot KC and of the Auxiliary KC, and an empty `_PrelinkInfoDictionary`
+/// for the kexts' dicts. Its length doesn't depend on the identities.
+fn prelink_base(boot_uuid: &[u8; 16], aux_uuid: &[u8; 16]) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\
+<plist version=\"1.0\"><dict>\
+<key>_BootKCID</key><data>{bootkcid}</data>\
+<key>_PrelinkKCID</key><data>{prelinkkcid}</data>\
+<key>_PrelinkInfoDictionary</key><array></array>\
+</dict></plist>\0",
+        bootkcid = base64(boot_uuid),
+        prelinkkcid = base64(aux_uuid),
+    )
+}
+
+/// The `__PRELINK_INFO` reserve: room for what [`build`] writes there, the
+/// base plist and one dict per kext, wherever the kexts land. A dict's
+/// length depends on the kext's `Info.plist` and on how many digits its
+/// addresses and size print in, so each is measured as [`prelink_dict`]
+/// writes it with the longest integers it can print: no placement needs
+/// more. Rounded up to whole pages, at least two.
 fn prelink_reserve(kexts: &[KextInput<'_>]) -> Result<u64, Error> {
-    let mut need = 1024u64; // the base plist skeleton and the empty array
+    // `prelink_dict` prints the addresses as i64 and the size as u64.
+    let (longest_addr, longest_size) = (i64::MIN as u64, u64::MAX);
+    let mut need = prelink_base(&[0; 16], &[0; 16]).len() as u64;
     for ki in kexts {
+        let dict = prelink_dict(ki.info, longest_addr, longest_size, longest_addr)
+            .map_err(|e| kext_error(ki.id, e))?;
         need = need
-            .checked_add(ki.info.len() as u64)
-            .and_then(|n| n.checked_add(512))
+            .checked_add(dict.len() as u64)
             .ok_or(Error::Overflow("AuxKC prelink reserve"))?;
     }
     let pages = need
@@ -817,16 +840,7 @@ pub fn build<'a>(
         })
         .collect::<Result<_, _>>()?;
     let bootkcid = base64(boot_uuid);
-    let xml = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\
-<plist version=\"1.0\"><dict>\
-<key>_BootKCID</key><data>{bootkcid}</data>\
-<key>_PrelinkKCID</key><data>{prelinkkcid}</data>\
-<key>_PrelinkInfoDictionary</key><array></array>\
-</dict></plist>\0",
-        prelinkkcid = base64(&aux_uuid),
-    );
+    let xml = prelink_base(boot_uuid, &aux_uuid);
     let mut plist = vec![0u8; pi_size as usize];
     if xml.len() > plist.len() {
         return Err(Error::NoPrelinkRoom);
@@ -1040,6 +1054,46 @@ mod tests {
             exe: &bigger_exe,
         }];
         assert!(size(&bigger).unwrap() > size(&kexts).unwrap());
+    }
+
+    /// The prelink reserve holds the base plist and the kext's dict with the
+    /// longest addresses and size it can print, as `build` writes them, when
+    /// that comes to a whole number of pages and a byte either side.
+    #[test]
+    fn prelink_reserve_holds_the_longest_prelink_info() {
+        let info = |pad: usize| {
+            alloc::format!(
+                "<plist><dict><key>CFBundleIdentifier</key><string>org.example.p</string>\
+                 <key>Pad</key><string>{}</string></dict></plist>",
+                "x".repeat(pad)
+            )
+        };
+        let (addr, size) = (i64::MIN as u64, u64::MAX);
+        let base = prelink_base(&[1; 16], &[2; 16]);
+        let need = |pad| {
+            base.len()
+                + prelink_dict(info(pad).as_bytes(), addr, size, addr)
+                    .unwrap()
+                    .len()
+        };
+        // Each byte of padding adds one to the need, so this pad makes it
+        // three pages exactly, above the two the reserve takes at least.
+        let exact = 3 * PAGE as usize - need(0);
+        assert_eq!(need(exact), 3 * PAGE as usize);
+        for pad in [exact - 1, exact, exact + 1] {
+            let info = info(pad);
+            let kexts = [KextInput {
+                id: "org.example.p",
+                info: info.as_bytes(),
+                exe: &[],
+            }];
+            let reserve = prelink_reserve(&kexts).unwrap();
+            assert_eq!(reserve, need(pad).next_multiple_of(PAGE as usize) as u64);
+            let mut plist = vec![0u8; reserve as usize];
+            plist[..base.len()].copy_from_slice(base.as_bytes());
+            let dict = prelink_dict(info.as_bytes(), addr, size, addr).unwrap();
+            insert_prelink(&mut plist, (0, reserve), &[dict]).unwrap();
+        }
     }
 
     /// A kext whose segments or symbols don't fit its file is refused with an
