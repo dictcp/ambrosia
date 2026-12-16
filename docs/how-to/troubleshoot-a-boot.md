@@ -185,6 +185,11 @@ read but couldn't be laid out:
 - `RAM starts at <address>, which is not on a 32 MiB boundary, so its first 32 MiB are not one of the blocks the kernel maps itself in`:
   the machine's RAM doesn't start where vmapple's does, at 4 GiB, or at
   another multiple of 32 MiB.
+- `no RAM at <address>: the config block gives RAM <base>-<end>, but a word written there doesn't read back; the machine must give RAM at 4 GiB`:
+  the machine has no RAM at one end of the range Ambrosia takes for RAM:
+  from 4 GiB, as large as the config block says. A QEMU whose `vmapple`
+  keeps RAM at 0x70000000, as stock QEMU's does, stops here. Run a QEMU
+  whose `vmapple` gives RAM at 4 GiB ([the machine](../machine.md)).
 - `RAM the boot may write doesn't hold <what> where the layout puts it`:
   the layout puts `<what>`, such as the device tree or the ramdisk, where
   RAM ends or where the firmware keeps the bundle and its heap, or, in a

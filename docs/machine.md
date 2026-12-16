@@ -59,10 +59,10 @@ Ambrosia boots only a machine with this layout.
   and writes into the device tree.
 
 Ambrosia makes each of its accesses to the disk interface, the UART and
-avp-rtc, and each write to a framebuffer, in inline assembly, as one load
-or store of one register without writeback. The CPU reports those with a
-syndrome, so no VMM has to decode them. The config block is RAM, which
-traps to no VMM.
+avp-rtc, each write to a framebuffer, and its check of RAM's two ends, in
+inline assembly, as one load or store of one register without writeback.
+The CPU reports those with a syndrome, so no VMM has to decode them. The
+config block is RAM, which traps to no VMM.
 
 AVPBooter does not boot on this layout: it keeps its stack at 0x70053ff0,
 which is in the PCIe window here.
@@ -82,6 +82,16 @@ window runs from 0x50000000 to 0x6fff0000, 64 KiB short of 512 MiB, and no
 such gigabyte is free. So the machine puts RAM at 4 GiB and runs the window
 from 0x50000000 up to it. Ambrosia gives the kernel that window, and the
 kernel then places a 1 GiB BAR at 0x80000000.
+
+Nothing on the machine reports where RAM is, so before it writes RAM
+Ambrosia checks that RAM answers at both ends of the range the config
+block's size gives from 4 GiB: it writes the inverse of the word there and
+reads it back. A machine that keeps RAM at 0x70000000 fails the check at
+the top word, and the boot stops with `no RAM at <address>: ...`. Under
+HVF an address with no RAM reads zero and drops writes, so the inverse
+never reads back. The check finds RAM at the wrong base or smaller than the
+config block says. A hole between the two ends goes unchecked, since
+`vmapple` has none.
 
 ### avp-rtc
 

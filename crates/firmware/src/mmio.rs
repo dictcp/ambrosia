@@ -10,6 +10,9 @@
 //! without a syndrome, which the VMM must then decode itself
 //! (docs/machine.md, "MMIO accesses without a syndrome, under HVF"). The
 //! assembly here leaves the compiler no such choice.
+//!
+//! The boot's check that RAM is where the config block says uses them too:
+//! where there is no RAM, the access goes to the VMM like a device's.
 
 use core::arch::asm;
 
@@ -17,8 +20,8 @@ use core::arch::asm;
 ///
 /// # Safety
 ///
-/// `at` must be aligned to 4 and be a register of device memory in the
-/// identity map that may be read.
+/// `at` must be aligned to 4 and be, in the identity map, a register of
+/// device memory that may be read, or RAM.
 pub unsafe fn read32(at: usize) -> u32 {
     let v: u32;
     // SAFETY: the caller's. The asm may touch memory, so the compiler keeps
@@ -33,8 +36,8 @@ pub unsafe fn read32(at: usize) -> u32 {
 ///
 /// # Safety
 ///
-/// `at` must be aligned to 4 and be a register of device memory in the
-/// identity map that may be written with `v`.
+/// `at` must be aligned to 4 and be, in the identity map, a register of
+/// device memory that may be written with `v`, or RAM nothing else uses.
 pub unsafe fn write32(at: usize, v: u32) {
     // SAFETY: as for read32.
     unsafe {

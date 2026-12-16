@@ -7,6 +7,11 @@ release's image is published with the release.
 
 ## Unreleased
 
+- The boot checks that RAM answers at both ends of the range it takes for
+  RAM, and on a machine without RAM there, such as a `vmapple` that keeps
+  RAM at 0x70000000, stops with `no RAM at <address>: ...` before it writes
+  RAM. Such a boot used to run on until the kernel touched the missing RAM
+  ([docs/machine.md](docs/machine.md#ram-at-4-gib-and-a-pcie-window-below-it)).
 - `Kernel` > `Redirect` sends a kernel collection function's callers to a
   placed kext's function, with a jump in place of the function's first
   instructions ([docs/configuration.md](docs/configuration.md#kernel--redirect)).

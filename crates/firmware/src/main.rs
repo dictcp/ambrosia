@@ -161,6 +161,23 @@ extern "C" fn main() -> ! {
     );
     mmu::enable(ram_end);
 
+    // RAM's base is built in and its size is the config block's, but nothing
+    // on the machine says RAM is there. A vmapple that keeps RAM at
+    // 0x70000000 has none past 0x70000000 plus its size, so the carveouts
+    // the boot writes at the top of RAM would be lost and the kernel would
+    // stop later, at an address that names nothing. Check both ends once,
+    // before anything writes RAM: that finds a wrong base and a short size.
+    // A hole between the ends goes unchecked; no vmapple has one.
+    for at in [ram_base, ram_end - 4] {
+        if !ram_answers(at) {
+            log!(
+                "no RAM at {at:#x}: the config block gives RAM {ram_base:#x}-{ram_end:#x}, but a \
+                 word written there doesn't read back; the machine must give RAM at 4 GiB"
+            );
+            halt()
+        }
+    }
+
     // The heap: the kernel's static memory fits below it, and the carveouts
     // at the top of RAM above it. On a guest with less RAM than the firmware
     // needs it is empty, and every allocation fails, which halts the boot
@@ -375,6 +392,25 @@ fn restore_boot(bundle: &Bundle<'_>, mut plan: Plan, m: &Machine) -> ! {
     log!("entering the restore kernel at {:#x}", handoff.entry);
     // SAFETY: the kernel is placed and its memory clean; this never returns.
     unsafe { enter_kernel(handoff.entry, handoff.boot_args) }
+}
+
+/// Whether RAM answers at `at`: whether the inverse of the word there,
+/// written to it, reads back. The original word goes back afterwards.
+///
+/// Under HVF an address with no RAM drops a write and reads one fixed value,
+/// so the inverse of what it read never reads back, whatever that value
+/// is. The accesses are `mmio`'s single loads and stores, which a VMM is
+/// handed decoded.
+fn ram_answers(at: u64) -> bool {
+    // SAFETY: `at` is 4-aligned and in the RAM `mmu::enable` mapped. Only
+    // this CPU runs, and the word that was there is written back.
+    unsafe {
+        let was = mmio::read32(at as usize);
+        mmio::write32(at as usize, !was);
+        let now = mmio::read32(at as usize);
+        mmio::write32(at as usize, was);
+        now == !was
+    }
 }
 
 fn halt() -> ! {
