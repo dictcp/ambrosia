@@ -87,7 +87,7 @@ QEMU takes the ECID in decimal, or in hexadecimal with a `0x` prefix, and
 Ambrosia logs it in hexadecimal on its second line:
 
 ```text
-ambrosia: 4 CPUs, RAM 0x100000000-0x300000000, ECID 0x<ECID>
+ambrosia: 4 CPUs, RAM 0x100000000-0x300000000, ECID 0x<ECID>, timebase 24000000 Hz
 ```
 
 ## Boot it

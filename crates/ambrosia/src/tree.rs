@@ -28,6 +28,8 @@ pub struct Machine {
     pub pcie_window: (u64, u64),
     /// How many CPUs the machine has.
     pub cpus: u32,
+    /// The generic timer frequency in Hz, if the machine reports one.
+    pub timebase_hz: Option<u64>,
     /// The VM's ECID, its unique chip ID.
     pub ecid: u64,
     /// The random value the VMM draws for the VM.
@@ -549,6 +551,7 @@ pub fn populate(
     cpus.set_u32("max_cpus", cpus.children.len() as u32);
     cpus.children
         .retain(|c| c.get_u32("cpu-id").is_some_and(|id| id < m.cpus));
+    set_timebase(cpus, m.timebase_hz);
 
     // A restore boot keeps avp-ctrr; an installed-system boot has no CTRR
     // device and removes it.
@@ -561,6 +564,26 @@ pub fn populate(
     // The recovery overlays apply to a recovery boot, which this isn't.
     tree.remove_child("osenvironments");
     Ok(())
+}
+
+/// XNU converts counter ticks to elapsed time using each CPU's timebase.
+/// Keep the width the template gives and leave unrelated clocks alone.
+fn set_timebase(cpus: &mut Node, hz: Option<u64>) {
+    let Some(hz) = hz.filter(|&hz| hz != 0) else {
+        return;
+    };
+    for cpu in &mut cpus.children {
+        let key = "timebase-frequency";
+        match cpu.get(key).map(<[u8]>::len) {
+            Some(4) => {
+                if let Ok(hz) = u32::try_from(hz) {
+                    cpu.set_u32(key, hz);
+                }
+            }
+            Some(8) => cpu.set_u64(key, hz),
+            _ => {}
+        }
+    }
 }
 
 /// Fills in or drops each flagged property anywhere in the tree, as its
@@ -1006,6 +1029,7 @@ mod tests {
             ram_size: 0x2_0000_0000,
             pcie_window: (0x5000_0000, 0x1fff_0000),
             cpus: 2,
+            timebase_hz: None,
             ecid: 0x1234_5678_9abc_def0,
             rnd: 0x6a5a_78a3,
             serial: "1234".into(),
@@ -1019,6 +1043,45 @@ mod tests {
             display_nodes: Vec::new(),
             avp_rtc: true,
         }
+    }
+
+    #[test]
+    fn cpu_timebases_keep_their_width() {
+        let mut cpus = Node::default();
+        let key = "timebase-frequency";
+        let mut cpu = Node::default();
+        cpu.set_u32(key, 24_000_000);
+        cpu.set_u32("clock-frequency", 123);
+        cpus.children.push(cpu);
+        let mut cpu = Node::default();
+        cpu.set_u64(key, 24_000_000);
+        cpus.children.push(cpu);
+
+        for hz in [1_000_000_000u32, 24_000_000] {
+            set_timebase(&mut cpus, Some(hz.into()));
+            assert_eq!(cpus.children[0].get(key), Some(hz.to_le_bytes().as_slice()));
+            assert_eq!(
+                cpus.children[1].get(key),
+                Some(u64::from(hz).to_le_bytes().as_slice())
+            );
+            assert_eq!(cpus.children[0].get_u32("clock-frequency"), Some(123));
+        }
+    }
+
+    #[test]
+    fn unavailable_or_unrepresentable_timebase_keeps_the_template() {
+        let mut cpus = Node::default();
+        let key = "timebase-frequency";
+        cpus.children.resize(3, Node::default());
+        cpus.children[0].set_u32(key, 24_000_000);
+        cpus.children[1].set(key, &[1, 2]);
+        for hz in [None, Some(0), Some(1 << 32)] {
+            set_timebase(&mut cpus, hz);
+            assert_eq!(cpus.children[0].get_u32(key), Some(24_000_000));
+        }
+        set_timebase(&mut cpus, Some(1_000_000_000));
+        assert_eq!(cpus.children[1].get(key), Some([1, 2].as_slice()));
+        assert_eq!(cpus.children[2].get(key), None);
     }
 
     #[test]

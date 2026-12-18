@@ -152,12 +152,16 @@ extern "C" fn main() -> ! {
     log!("Ambrosia {}", env!("CARGO_PKG_VERSION"));
     let plan = Plan::new(mmu::RAM_BASE, cfg::ram_size());
     let (ram_base, ram_end) = plan.ram;
+    let timebase_hz: u64;
+    // SAFETY: CNTFRQ_EL0 is readable at EL1 and gives the counter frequency in Hz.
+    unsafe { asm!("mrs {}, cntfrq_el0", out(reg) timebase_hz) };
     log!(
-        "{} CPUs, RAM {:#x}-{:#x}, ECID {:#x}",
+        "{} CPUs, RAM {:#x}-{:#x}, ECID {:#x}, timebase {} Hz",
         cfg::nr_cpus(),
         ram_base,
         ram_end,
-        cfg::ecid()
+        cfg::ecid(),
+        timebase_hz
     );
     mmu::enable(ram_end);
 
@@ -192,6 +196,7 @@ extern "C" fn main() -> ! {
         ram_size: ram_end - ram_base,
         pcie_window: PCIE_WINDOW,
         cpus: cfg::nr_cpus(),
+        timebase_hz: (timebase_hz != 0).then_some(timebase_hz),
         ecid: cfg::ecid(),
         rnd: cfg::rnd(),
         serial: cfg::serial(),

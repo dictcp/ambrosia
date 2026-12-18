@@ -44,8 +44,9 @@ live in the 1 MiB firmware region, which is RAM. The machine reloads the
 image's bytes on reset but not the rest of the region, so the bss is zeroed
 by hand.
 
-`main` logs the firmware's version, then what the machine's config block
-reports: the CPU count, the RAM range and the ECID.
+`main` logs the firmware's version, the CPU count, RAM range and ECID
+from the machine's config block, and the generic timer frequency in Hz
+from `CNTFRQ_EL0`.
 
 ## The identity map and the heap
 
@@ -460,7 +461,10 @@ iBoot also writes breadcrumbs of its own, such as `iboot-handoff` and
 `preoslog`. Ambrosia writes none of them, and macOS boots without them.
 
 **`/cpus`** keeps only the CPUs whose `cpu-id` is below the machine's CPU
-count. `max_cpus` is the template's count.
+count. `max_cpus` is the template's count. Ambrosia writes the generic
+timer frequency to each remaining CPU's `timebase-frequency`, keeping
+the property's width (4 or 8 bytes). A zero frequency leaves the
+template unchanged.
 
 **`/arm-io`** loses the nodes of devices the machine doesn't have:
 

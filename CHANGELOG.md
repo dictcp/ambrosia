@@ -7,6 +7,10 @@ release's image is published with the release.
 
 ## Unreleased
 
+- Ambrosia logs the generic timer frequency and gives it to macOS in the
+  device tree. With a 1 GHz timer and the template's 24 MHz timebase,
+  the guest clock used to run about 42 times too fast.
+
 - The boot checks that RAM answers at both ends of the range it takes for
   RAM, and on a machine without RAM there, such as a `vmapple` that keeps
   RAM at 0x70000000, stops with `no RAM at <address>: ...` before it writes

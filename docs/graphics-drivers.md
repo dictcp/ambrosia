@@ -324,7 +324,7 @@ A 26.6.2 guest's log, with the guest's identifiers replaced:
 
 ```text
 ambrosia: Ambrosia 0.1.3
-ambrosia: 4 CPUs, RAM 0x100000000-0x300000000, ECID 0x<ECID>
+ambrosia: 4 CPUs, RAM 0x100000000-0x300000000, ECID 0x<ECID>, timebase 24000000 Hz
 ambrosia: configuration: 14748 bytes, 0 kexts, 0 patches, graphics driver Drivers/bochs-display.elf
 ambrosia: graphics driver Drivers/bochs-display.elf: 0x32280 bytes at 0x140010000
 ambrosia: bochs-display at 00:05.0: 1024x768, framebuffer 0x50000000, registers 0x51000000
